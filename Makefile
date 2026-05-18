@@ -320,7 +320,7 @@ ansible-artifact-pg18-ubuntu2404-amd64: version
 	rm -rf $(ARTIFACT_DIR)/$(ARTIFACT_NAME) $(ARTIFACT_DIR)/$(ARTIFACT_NAME).tar.gz
 	mkdir -p $(ARTIFACT_DIR)
 	set -e; \
-	container=$$(docker create $(ARTIFACT_IMAGE_NAME)-pg18-ubuntu2404-amd64); \
+	container=$$(docker create --platform $(UBUNTU2404_ARTIFACT_PLATFORM) $(ARTIFACT_IMAGE_NAME)-pg18-ubuntu2404-amd64); \
 	trap "docker rm -f $$container >/dev/null 2>&1" EXIT; \
 	docker cp $$container:/artifact $(ARTIFACT_DIR)/$(ARTIFACT_NAME); \
 	docker rm $$container >/dev/null; \

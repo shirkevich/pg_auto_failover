@@ -101,29 +101,62 @@ for details.
 
 ### Provisioning test artifacts
 
-When PGDG packages are not available in the test environment yet, build a
-Postgres-versioned artifact that can be copied by Ansible:
+When PGDG pg_auto_failover packages are not available in the test environment
+yet, build a Postgres-versioned artifact that can be copied by Ansible. For
+Ubuntu 24.04 LTS amd64 hosts, use:
 
 ```bash
-$ make ansible-artifact-pg18
+$ make ansible-artifact-pg18-ubuntu2404-amd64
 ```
 
-The target creates `dist/pg_auto_failover-<version>-pg18.tar.gz`. The archive
-contains a `rootfs/` tree with `pg_autoctl` and the `pgautofailover`
-extension files. Install the matching PostgreSQL runtime packages first, then
-unpack `rootfs/` at `/` on the target host.
+The target builds on `ubuntu:24.04` with PGDG `noble-pgdg`, pins Docker to
+`linux/amd64`, and creates
+`dist/pg_auto_failover-<version>-pg18-ubuntu2404-amd64.tar.gz`. The archive
+contains a `rootfs/` tree with `pg_autoctl` and the PostgreSQL 18
+`pgautofailover` extension files. Install the matching PostgreSQL runtime
+packages first, then unpack `rootfs/` at `/` on the target host.
 
 For example, an Ansible role can stage and install the artifact with:
 
 ```yaml
+- name: Ensure PGDG keyring directory exists
+  ansible.builtin.file:
+    path: /usr/share/postgresql-common/pgdg
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install PGDG signing key
+  ansible.builtin.get_url:
+    url: https://www.postgresql.org/media/keys/ACCC4CF8.asc
+    dest: /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Enable PGDG noble repository
+  ansible.builtin.apt_repository:
+    repo: deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] http://apt.postgresql.org/pub/repos/apt noble-pgdg main 18
+    filename: pgdg
+    state: present
+
+- name: Install PostgreSQL 18 runtime packages
+  ansible.builtin.apt:
+    name:
+      - postgresql-18
+      - postgresql-client-18
+    update_cache: true
+    state: present
+
 - name: Unpack pg_auto_failover artifact
   ansible.builtin.unarchive:
-    src: files/pg_auto_failover-2.2.8-pg18.tar.gz
+    src: files/pg_auto_failover-2.2.8-pg18-ubuntu2404-amd64.tar.gz
     dest: /tmp
 
 - name: Install pg_auto_failover files
   ansible.builtin.copy:
-    src: /tmp/pg_auto_failover-2.2.8-pg18/rootfs/
+    src: /tmp/pg_auto_failover-2.2.8-pg18-ubuntu2404-amd64/rootfs/
     dest: /
     remote_src: true
     owner: root

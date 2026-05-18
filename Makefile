@@ -289,6 +289,7 @@ ARTIFACT_BUILD_ARGS_pg18 = --build-arg PGVERSION=18
 ARTIFACT_DIR ?= dist
 ARTIFACT_IMAGE_NAME = $(BUILD_CONTAINER_NAME):artifact
 ANSIBLE_ARTIFACT_TARGETS = $(patsubst %,ansible-artifact-pg%,$(PGVERSIONS))
+UBUNTU2404_ARTIFACT_PLATFORM ?= linux/amd64
 
 # DOCKER BUILDS
 
@@ -302,6 +303,29 @@ build-demo:
 
 .PHONY: ansible-artifact
 ansible-artifact: ansible-artifact-pg$(PGVERSION) ;
+
+.PHONY: ansible-artifact-ubuntu2404-amd64
+ansible-artifact-ubuntu2404-amd64: ansible-artifact-pg$(PGVERSION)-ubuntu2404-amd64 ;
+
+.PHONY: ansible-artifact-pg18-ubuntu2404-amd64
+ansible-artifact-pg18-ubuntu2404-amd64: version
+	$(eval ARTIFACT_NAME := pg_auto_failover-$(GIT_VERSION)-pg18-ubuntu2404-amd64)
+	docker build \
+	  --platform $(UBUNTU2404_ARTIFACT_PLATFORM) \
+	  --build-arg PGVERSION=18 \
+	  --build-arg PG_AUTO_FAILOVER_VERSION=$(GIT_VERSION) \
+	  --build-arg ARTIFACT_ARCH=amd64 \
+	  --target ubuntu2404-artifact \
+	  -t $(ARTIFACT_IMAGE_NAME)-pg18-ubuntu2404-amd64 .
+	rm -rf $(ARTIFACT_DIR)/$(ARTIFACT_NAME) $(ARTIFACT_DIR)/$(ARTIFACT_NAME).tar.gz
+	mkdir -p $(ARTIFACT_DIR)
+	set -e; \
+	container=$$(docker create $(ARTIFACT_IMAGE_NAME)-pg18-ubuntu2404-amd64); \
+	trap "docker rm -f $$container >/dev/null 2>&1" EXIT; \
+	docker cp $$container:/artifact $(ARTIFACT_DIR)/$(ARTIFACT_NAME); \
+	docker rm $$container >/dev/null; \
+	trap - EXIT
+	tar -C $(ARTIFACT_DIR) -czf $(ARTIFACT_DIR)/$(ARTIFACT_NAME).tar.gz $(ARTIFACT_NAME)
 
 .PHONY: $(ANSIBLE_ARTIFACT_TARGETS)
 $(ANSIBLE_ARTIFACT_TARGETS): version

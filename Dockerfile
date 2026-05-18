@@ -167,6 +167,98 @@ RUN mkdir -p \
 
 
 #
+# Build and export a host-compatible artifact for Ubuntu 24.04 LTS hosts.
+# The Makefile pins this target to linux/amd64 for current VM provisioning.
+#
+FROM ubuntu:24.04 AS ubuntu2404-build-pg-auto-failover
+
+ARG PGVERSION
+
+ENV DEBIAN_FRONTEND=noninteractive
+ENV PG_CONFIG=/usr/lib/postgresql/${PGVERSION}/bin/pg_config
+
+RUN apt-get update \
+  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    autoconf \
+    bison \
+    build-essential \
+    ca-certificates \
+    curl \
+    flex \
+    gawk \
+    git \
+    gnupg \
+    libcurl4-gnutls-dev \
+    libedit-dev \
+    libicu-dev \
+    libkrb5-dev \
+    liblz4-dev \
+    libncurses-dev \
+    libncurses6 \
+    libnuma-dev \
+    libpam0g-dev \
+    libreadline-dev \
+    libselinux1-dev \
+    libssl-dev \
+    libxml2-dev \
+    libxslt1-dev \
+    libzstd-dev \
+    make \
+    postgresql-common \
+    uuid-dev \
+    zlib1g-dev \
+ && rm -rf /var/lib/apt/lists/*
+
+RUN install -d /usr/share/postgresql-common/pgdg \
+ && curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+    | gpg --dearmor -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.gpg \
+ && echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.gpg] http://apt.postgresql.org/pub/repos/apt noble-pgdg main ${PGVERSION}" > /etc/apt/sources.list.d/pgdg.list
+
+# bypass initdb of a "main" cluster
+RUN echo 'create_main_cluster = false' >> /etc/postgresql-common/createcluster.conf
+RUN apt-get update \
+	&& DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+     postgresql-${PGVERSION} \
+     postgresql-client-${PGVERSION} \
+     postgresql-server-dev-${PGVERSION} \
+	&& rm -rf /var/lib/apt/lists/*
+
+WORKDIR /usr/src/pg_auto_failover
+
+COPY Makefile ./
+COPY Makefile.azure ./
+COPY Makefile.citus ./
+COPY ./src/ ./src
+COPY ./src/bin/pg_autoctl/git-version.h ./src/bin/pg_autoctl/git-version.h
+RUN make -s clean && make -s install -j8
+
+
+FROM ubuntu2404-build-pg-auto-failover AS ubuntu2404-artifact
+
+ARG PGVERSION
+ARG PG_AUTO_FAILOVER_VERSION=unknown
+ARG ARTIFACT_ARCH=amd64
+
+RUN mkdir -p \
+      /artifact/rootfs/usr/local/bin \
+      /artifact/rootfs/usr/lib/postgresql/${PGVERSION}/lib \
+      /artifact/rootfs/usr/share/postgresql/${PGVERSION}/extension \
+ && cp /usr/lib/postgresql/${PGVERSION}/bin/pg_autoctl \
+      /artifact/rootfs/usr/local/bin/ \
+ && cp /usr/lib/postgresql/${PGVERSION}/lib/pgautofailover.so \
+      /artifact/rootfs/usr/lib/postgresql/${PGVERSION}/lib/ \
+ && cp /usr/share/postgresql/${PGVERSION}/extension/pgautofailover* \
+      /artifact/rootfs/usr/share/postgresql/${PGVERSION}/extension/ \
+ && { \
+      echo "pg_auto_failover_version=${PG_AUTO_FAILOVER_VERSION}"; \
+      echo "postgres_version=${PGVERSION}"; \
+      echo "os=ubuntu2404"; \
+      echo "arch=${ARTIFACT_ARCH}"; \
+      echo "install_root=/"; \
+    } > /artifact/MANIFEST
+
+
+#
 # Given the build image above, we can now run our test suite targetting a
 # given version of Postgres.
 #

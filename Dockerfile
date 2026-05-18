@@ -33,6 +33,7 @@ RUN apt-get update \
     libedit-dev \
     libkrb5-dev \
     liblz4-dev \
+    libnuma-dev \
     libncurses6 \
     libpam-dev \
     libreadline-dev \
@@ -81,6 +82,25 @@ RUN adduser docker sudo
 RUN adduser docker postgres
 RUN echo '%sudo ALL=(ALL) NOPASSWD:ALL' >> /etc/sudoers
 
+#
+# Build only pg_auto_failover for provisioning artifacts. This keeps the
+# Ansible payload independent from the Citus test-image build.
+#
+FROM base AS build-pg-auto-failover
+
+ARG PGVERSION
+
+ENV PG_CONFIG=/usr/lib/postgresql/${PGVERSION}/bin/pg_config
+
+WORKDIR /usr/src/pg_auto_failover
+
+COPY Makefile ./
+COPY Makefile.azure ./
+COPY Makefile.citus ./
+COPY ./src/ ./src
+COPY ./src/bin/pg_autoctl/git-version.h ./src/bin/pg_autoctl/git-version.h
+RUN make -s clean && make -s install -j8
+
 FROM base AS citus
 
 ARG PGVERSION
@@ -88,7 +108,12 @@ ARG CITUSTAG=v13.0.1
 
 ENV PG_CONFIG=/usr/lib/postgresql/${PGVERSION}/bin/pg_config
 
-RUN git clone -b ${CITUSTAG} --depth 1 https://github.com/citusdata/citus.git /usr/src/citus
+RUN git init /usr/src/citus \
+ && cd /usr/src/citus \
+ && git remote add origin https://github.com/citusdata/citus.git \
+ && (git fetch --depth 1 origin ${CITUSTAG} \
+     || git fetch --depth 1 origin tag ${CITUSTAG}) \
+ && git checkout --detach FETCH_HEAD
 WORKDIR /usr/src/citus
 
 RUN ./configure
@@ -116,6 +141,32 @@ RUN make -s clean && make -s install -j8
 
 
 #
+# Export the runtime payload in a rootfs/ tree that provisioning tools can
+# unpack on hosts that already have the matching PostgreSQL version installed.
+#
+FROM build-pg-auto-failover AS artifact
+
+ARG PGVERSION
+ARG PG_AUTO_FAILOVER_VERSION=unknown
+
+RUN mkdir -p \
+      /artifact/rootfs/usr/local/bin \
+      /artifact/rootfs/usr/lib/postgresql/${PGVERSION}/lib \
+      /artifact/rootfs/usr/share/postgresql/${PGVERSION}/extension \
+ && cp /usr/lib/postgresql/${PGVERSION}/bin/pg_autoctl \
+      /artifact/rootfs/usr/local/bin/ \
+ && cp /usr/lib/postgresql/${PGVERSION}/lib/pgautofailover.so \
+      /artifact/rootfs/usr/lib/postgresql/${PGVERSION}/lib/ \
+ && cp /usr/share/postgresql/${PGVERSION}/extension/pgautofailover* \
+      /artifact/rootfs/usr/share/postgresql/${PGVERSION}/extension/ \
+ && { \
+      echo "pg_auto_failover_version=${PG_AUTO_FAILOVER_VERSION}"; \
+      echo "postgres_version=${PGVERSION}"; \
+      echo "install_root=/"; \
+    } > /artifact/MANIFEST
+
+
+#
 # Given the build image above, we can now run our test suite targetting a
 # given version of Postgres.
 #
@@ -129,8 +180,8 @@ RUN chmod a+w ./valgrind
 
 USER docker
 
-ENV PG_AUTOCTL_DEBUG 1
-ENV PATH /usr/lib/postgresql/${PGVERSION}/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+ENV PG_AUTOCTL_DEBUG=1
+ENV PATH=/usr/lib/postgresql/${PGVERSION}/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
 
 #

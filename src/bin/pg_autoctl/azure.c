@@ -1054,12 +1054,25 @@ azure_build_pg_autoctl(AzureRegionResources *azRegion)
 	int pending = 0;
 	pid_t pidArray[MAX_VMS_PER_REGION] = { 0 };
 
-	char *buildCommand =
-		"make PG_CONFIG=/usr/lib/postgresql/17/bin/pg_config "
-		"-C pg_auto_failover -s clean all "
-		" && "
-		"sudo make PG_CONFIG=/usr/lib/postgresql/17/bin/pg_config "
-		"BINDIR=/usr/local/bin -C pg_auto_failover install";
+	KeyVal env = { 0 };
+	char buildCommand[BUFSIZE] = { 0 };
+
+	if (!azure_prepare_target_versions(&env))
+	{
+		/* errors have already been logged */
+		return false;
+	}
+
+	sformat(buildCommand, sizeof(buildCommand),
+			"make PG_CONFIG=/usr/lib/postgresql/%s/bin/pg_config "
+			"-C pg_auto_failover -s clean all "
+			" && "
+			"sudo make PG_CONFIG=/usr/lib/postgresql/%s/bin/pg_config "
+			"BINDIR=/usr/local/bin -C pg_auto_failover install",
+
+			/* AZ_PG_VERSION */
+			env.values[0],
+			env.values[0]);
 
 	log_info("Building pg_auto_failover from sources on %d Azure VMs",
 			 azRegion->nodes +

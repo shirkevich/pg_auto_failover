@@ -67,14 +67,14 @@ install by following the linked documentation and then::
 
 ```bash
 $ sudo apt-get install pg-auto-failover-cli
-$ sudo apt-get install postgresql-17-auto-failover
+$ sudo apt-get install postgresql-18-auto-failover
 ```
 
 When using debian, two packages are provided for pg_auto_failover: the
 monitor Postgres extension is packaged separately and depends on the
 Postgres version you want to run for the monitor itself. The monitor's
-extension package is named `postgresql-17-auto-failover` when targeting
-Postgres 17.
+extension package is named `postgresql-18-auto-failover` when targeting
+Postgres 18.
 
 Then another package is prepared that contains the `pg_autoctl` command, and
 the name of the package is `pg-auto-failover-cli`. That's the package that
@@ -90,7 +90,7 @@ $ echo "deb http://apt.postgresql.org/pub/repos/apt bookworm-pgdg main" > /etc/a
 # bypass initdb of a "main" cluster
 $ echo 'create_main_cluster = false' | sudo tee -a /etc/postgresql-common/createcluster.conf
 $ apt-get update
-$ apt-get install -y --no-install-recommends postgresql-17
+$ apt-get install -y --no-install-recommends postgresql-18
 ```
 
 ### Other installation methods
@@ -98,6 +98,38 @@ $ apt-get install -y --no-install-recommends postgresql-17
 Please see our extended documentation chapter [Installing
 pg_auto_failover](https://pg-auto-failover.readthedocs.io/en/main/install.html)
 for details.
+
+### Provisioning test artifacts
+
+When PGDG packages are not available in the test environment yet, build a
+Postgres-versioned artifact that can be copied by Ansible:
+
+```bash
+$ make ansible-artifact-pg18
+```
+
+The target creates `dist/pg_auto_failover-<version>-pg18.tar.gz`. The archive
+contains a `rootfs/` tree with `pg_autoctl` and the `pgautofailover`
+extension files. Install the matching PostgreSQL runtime packages first, then
+unpack `rootfs/` at `/` on the target host.
+
+For example, an Ansible role can stage and install the artifact with:
+
+```yaml
+- name: Unpack pg_auto_failover artifact
+  ansible.builtin.unarchive:
+    src: files/pg_auto_failover-2.2.8-pg18.tar.gz
+    dest: /tmp
+
+- name: Install pg_auto_failover files
+  ansible.builtin.copy:
+    src: /tmp/pg_auto_failover-2.2.8-pg18/rootfs/
+    dest: /
+    remote_src: true
+    owner: root
+    group: root
+    mode: preserve
+```
 
 ## Trying pg_auto_failover on your local computer
 

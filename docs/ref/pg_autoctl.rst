@@ -123,7 +123,7 @@ A typical output would be::
   pg_autoctl version 1.4.2
   pg_autoctl extension version 1.4
   compiled with PostgreSQL 12.3 on x86_64-apple-darwin16.7.0, compiled by Apple LLVM version 8.1.0 (clang-802.0.42), 64-bit
-  compatible with Postgres 10, 11, 12, and 13
+  compatible with Postgres 13, 14, 15, 16, 17 and 18
 
 
 The version is also available as a JSON document when using the ``--json`` option::
@@ -144,7 +144,7 @@ A typical JSON output would be::
 
 This is for version 1.4.2 of pg_auto_failover. This particular version of
 the pg_autoctl client tool has been compiled using ``libpq`` for PostgreSQL
-12.3 and is compatible with Postgres 10, 11, 12, and 13.
+12.3 and is compatible with Postgres 13, 14, 15, 16, 17 and 18.
 
 Environment
 -----------

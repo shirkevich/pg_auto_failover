@@ -40,6 +40,7 @@ lib*.pc
 /src/Makefile.custom
 /tests/__pycache__/
 /env/
+/dist/
 
 # Exclude generated SQL files
 pgautofailover--?.?.sql

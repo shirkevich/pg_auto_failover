@@ -277,7 +277,18 @@ BUILD_ARGS_pg14 = --build-arg PGVERSION=14 --build-arg CITUSTAG=v12.1.5
 BUILD_ARGS_pg15 = --build-arg PGVERSION=15 --build-arg CITUSTAG=v12.1.5
 BUILD_ARGS_pg16 = --build-arg PGVERSION=16 --build-arg CITUSTAG=$(CITUSTAG)
 BUILD_ARGS_pg17 = --build-arg PGVERSION=17 --build-arg CITUSTAG=$(CITUSTAG)
-BUILD_ARGS_pg18 = --build-arg PGVERSION=18 --build-arg CITUSTAG=$(CITUSTAG)
+BUILD_ARGS_pg18 = --build-arg PGVERSION=18 --build-arg CITUSTAG=803f0ac5731bf1c44f26a3b543731dc64a7a9823
+
+ARTIFACT_BUILD_ARGS_pg13 = --build-arg PGVERSION=13
+ARTIFACT_BUILD_ARGS_pg14 = --build-arg PGVERSION=14
+ARTIFACT_BUILD_ARGS_pg15 = --build-arg PGVERSION=15
+ARTIFACT_BUILD_ARGS_pg16 = --build-arg PGVERSION=16
+ARTIFACT_BUILD_ARGS_pg17 = --build-arg PGVERSION=17
+ARTIFACT_BUILD_ARGS_pg18 = --build-arg PGVERSION=18
+
+ARTIFACT_DIR ?= dist
+ARTIFACT_IMAGE_NAME = $(BUILD_CONTAINER_NAME):artifact
+ANSIBLE_ARTIFACT_TARGETS = $(patsubst %,ansible-artifact-pg%,$(PGVERSIONS))
 
 # DOCKER BUILDS
 
@@ -288,6 +299,28 @@ build: $(BUILD_TARGETS) ;
 .PHONY: build-demo
 build-demo:
 	docker build $(BUILD_ARGS_pg$(PGVERSION)) -t citusdata/pg_auto_failover:demo .
+
+.PHONY: ansible-artifact
+ansible-artifact: ansible-artifact-pg$(PGVERSION) ;
+
+.PHONY: $(ANSIBLE_ARTIFACT_TARGETS)
+$(ANSIBLE_ARTIFACT_TARGETS): version
+	$(eval ARTIFACT_PGVERSION := $(subst ansible-artifact-pg,,$@))
+	$(eval ARTIFACT_NAME := pg_auto_failover-$(GIT_VERSION)-pg$(ARTIFACT_PGVERSION))
+	docker build \
+	  $(ARTIFACT_BUILD_ARGS_pg$(ARTIFACT_PGVERSION)) \
+	  --build-arg PG_AUTO_FAILOVER_VERSION=$(GIT_VERSION) \
+	  --target artifact \
+	  -t $(ARTIFACT_IMAGE_NAME)-pg$(ARTIFACT_PGVERSION) .
+	rm -rf $(ARTIFACT_DIR)/$(ARTIFACT_NAME) $(ARTIFACT_DIR)/$(ARTIFACT_NAME).tar.gz
+	mkdir -p $(ARTIFACT_DIR)
+	set -e; \
+	container=$$(docker create $(ARTIFACT_IMAGE_NAME)-pg$(ARTIFACT_PGVERSION)); \
+	trap "docker rm -f $$container >/dev/null 2>&1" EXIT; \
+	docker cp $$container:/artifact $(ARTIFACT_DIR)/$(ARTIFACT_NAME); \
+	docker rm $$container >/dev/null; \
+	trap - EXIT
+	tar -C $(ARTIFACT_DIR) -czf $(ARTIFACT_DIR)/$(ARTIFACT_NAME).tar.gz $(ARTIFACT_NAME)
 
 .PHONY: build-image
 build-image:
